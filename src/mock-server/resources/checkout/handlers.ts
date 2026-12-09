@@ -39,13 +39,13 @@ export function checkoutHandlers({ db, hub, route }: MockRuntime) {
     }),
 
     route('POST', apiPaths.orders, async ({ request }) => {
+      const idempotencyKey = request.headers.get(IDEMPOTENCY_KEY_HEADER)?.trim() || null
       db.write((draft) => {
-        draft.orderRequests += 1
+        draft.orderRequestKeys.push(idempotencyKey)
       })
       const auth = authenticate(request)
       if (auth.error) return auth.error
 
-      const idempotencyKey = request.headers.get(IDEMPOTENCY_KEY_HEADER)?.trim()
       if (!idempotencyKey) {
         return apiError(422, 'VALIDATION_FAILED', 'Idempotency-Key header is required', {
           [IDEMPOTENCY_KEY_HEADER]: ['Required'],

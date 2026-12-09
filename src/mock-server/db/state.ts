@@ -128,8 +128,8 @@ export type MockState = {
   orders: Record<string, OrderRecord>
   /** Keyed by `${userId}:${idempotencyKey}`. */
   idempotency: Record<string, IdempotencyRecord>
-  /** POST /orders requests that reached the handler (after network conditions). */
-  orderRequests: number
+  /** Idempotency-Key of every POST /orders that reached the handler (null = header missing). */
+  orderRequestKeys: Array<string | null>
   orderSeq: number
   /** How many times each scenario fault fired (persisted so refresh keeps determinism). */
   faultUses: Record<string, number>

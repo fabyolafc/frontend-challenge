@@ -16,7 +16,7 @@ export function buildInitialState(scenario: Scenario): MockState {
     checkoutDrafts: {},
     orders: {},
     idempotency: {},
-    orderRequests: 0,
+    orderRequestKeys: [],
     orderSeq: 0,
     faultUses: {},
     eventSeq: 0,
