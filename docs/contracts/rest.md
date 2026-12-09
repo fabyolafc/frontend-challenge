@@ -107,14 +107,33 @@ Quote = { id, version, lines: { lineId, nftId, editionId, quantity, unitPrice, l
           expiresAt }
 ```
 
-## Pedidos ⏳
+## Rascunho do checkout ✅ (mínimo, ADR-0008)
 
-| Método | Path               | Requisição                                                                          | Resposta                                                                                                                |
-| ------ | ------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/orders`          | header `Idempotency-Key`; `{ quoteId, quoteVersion, walletId, network, collector }` | `201 Order` (novo) · `200 Order` (mesma tentativa) · `409 QUOTE_STALE \| IDEMPOTENCY_CONFLICT \| AVAILABILITY_CONFLICT` |
-| GET    | `/orders/:orderId` | —                                                                                   | `200 Order` · `403` · `404`                                                                                             |
+| Método | Path              | Requisição | Resposta                                                                                |
+| ------ | ----------------- | ---------- | --------------------------------------------------------------------------------------- |
+| GET    | `/checkout/draft` | —          | `200 { draft: CheckoutDraft }` · `401` · `404 NOT_FOUND` (nenhum checkout em andamento) |
 
-`Order = { id, status: 'pending' | 'confirmed' | 'rejected', version, receipt: Receipt | null, rejectionReason }`. O `Receipt` é um snapshot (itens, preços, desconto, taxa, total, `txHash`, `explorerUrl`) e nunca é recalculado.
+```ts
+CheckoutDraft = { quote: Quote, wallet: Wallet, network, collector: { name, email } }
+```
+
+Endpoint **mínimo de leitura** do recorte "envio idempotente do pedido" ([ADR-0008](../adr/0008-envio-idempotente-do-pedido.md)): carrinho, cotação, carteiras e dados do colecionador ainda não existem como fatias, então os cenários da simulação já trazem esse rascunho pronto e a revisão do checkout só o lê. Deve ser substituído (ou passar a ser montado a partir de `/cart`, `/quotes` e `/me/wallets`) quando essas fatias chegarem. Nas linhas da `Quote`, `nftName` e `editionName` são rótulos de exibição (acréscimo ao `Quote` abaixo).
+
+## Pedidos
+
+| Método | Path               | Requisição                                                                                 | Resposta                                                                                                                | Status |
+| ------ | ------------------ | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------ |
+| POST   | `/orders`          | header `Idempotency-Key`; `{ quoteId, quoteVersion, walletId, network, collector, lines }` | `201 Order` (novo) · `200 Order` (mesma tentativa) · `409 QUOTE_STALE \| IDEMPOTENCY_CONFLICT \| AVAILABILITY_CONFLICT` | ✅     |
+| GET    | `/orders/:orderId` | —                                                                                          | `200 Order` · `403` · `404`                                                                                             | ⏳     |
+
+- `lines = { nftId, editionId, quantity }[]`: itens e quantidades da cotação revisada (o "conteúdo" da tentativa inclui os itens, ADR-0008 item 1). Se não baterem com a cotação, `409 QUOTE_STALE`.
+- `collector = { name, email }`.
+- **Idempotência** (por colecionador + chave): mesma chave e mesmo conteúdo (`quoteId`, `quoteVersion`, `walletId`, `network`, `collector`, `lines`) devolvem o mesmo pedido com `200`, sem criar outro e sem consumir disponibilidade; mesma chave e conteúdo diferente responde `409 IDEMPOTENCY_CONFLICT` e não cria pedido. Sem o header, `422 VALIDATION_FAILED`.
+- Nos cenários atuais a simulação resolve o pagamento antes de responder: a resposta já traz `confirmed` (disponibilidade consumida, `nft.updated` emitido) ou `rejected` (disponibilidade intacta).
+
+`Order = { id, status: 'pending' | 'confirmed' | 'rejected', version, quoteId, lines: { nftId, editionId, quantity, unitPrice, lineTotal }[], subtotal, discount, networkFee, total, walletId, network, rejectionReason, createdAt }`.
+
+⏳ `receipt: Receipt | null` entra com a fatia do recibo (E6). O `Receipt` é um snapshot (itens, preços, desconto, taxa, total, `txHash`, `explorerUrl`) e nunca é recalculado.
 
 ## Perfil ⏳
 
@@ -136,4 +155,4 @@ Quote = { id, version, lines: { lineId, nftId, editionId, quantity, unitPrice, l
 
 ## Controle do mock (fora do produto)
 
-`/__mock/state`, `/__mock/reset`, `/__mock/nfts/:nftId`, `/__mock/realtime/drop`, `/__mock/realtime/replay`. Ver o [README](../../README.md#mocks-e-cenários).
+`/__mock/state`, `/__mock/reset`, `/__mock/nfts/:nftId`, `/__mock/orders`, `/__mock/realtime/drop`, `/__mock/realtime/replay`. Ver o [README](../../README.md#mocks-e-cenários).
