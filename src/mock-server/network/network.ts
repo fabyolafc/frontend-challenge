@@ -7,6 +7,9 @@ import { apiError } from './responses'
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+/** The handler runs (and commits its changes), but the response never reaches the client. */
+const HOLD_RESPONSE = Symbol('hold-response')
+
 /**
  * Network conditions of the active scenario: latency (seeded) and faults.
  * Fault counters are persisted in the db so a refresh does not replay them.
@@ -44,8 +47,14 @@ export function createNetworkConditions(db: MockDb) {
       sequence = 0
     },
 
-    /** Applies latency, then returns a fault response if one matches. */
-    async intercept(method: Method, path: string): Promise<Response | undefined> {
+    /**
+     * Applies latency, then returns a fault response if one matches, or
+     * HOLD_RESPONSE when the request must be handled but never answered.
+     */
+    async intercept(
+      method: Method,
+      path: string,
+    ): Promise<Response | typeof HOLD_RESPONSE | undefined> {
       const isList = method === 'GET' && path === '/nfts'
       await delay(
         latencyFor(isList && scenario.listLatency ? scenario.listLatency : scenario.latency),
@@ -59,6 +68,8 @@ export function createNetworkConditions(db: MockDb) {
         case 'timeout':
           await delay('infinite')
           return undefined
+        case 'timeout-after-handling':
+          return HOLD_RESPONSE
         case 'http-error':
           return apiError(
             fault.effect.status,
@@ -86,7 +97,10 @@ export function createRoute(network: NetworkConditions) {
       `*${API_PREFIX}${path}`,
       async (info) => {
         const intercepted = await network.intercept(method, path)
-        return intercepted ?? resolver(info)
+        if (intercepted instanceof Response) return intercepted
+        const response = await resolver(info)
+        if (intercepted === HOLD_RESPONSE) await delay('infinite')
+        return response
       },
     )
 }

@@ -1,5 +1,7 @@
 import type { ApiErrorCode } from '@/contracts/errors'
 import type { MockState } from '../db/state'
+import { prepareCheckout } from '../fixtures/checkout'
+import type { PaymentOutcome } from '../resources/checkout/service'
 
 export type LatencyProfile =
   | { kind: 'range'; minMs: number; maxMs: number }
@@ -11,6 +13,8 @@ export type FaultEffect =
   | { kind: 'network-error' }
   /** Never answers; the client's own timeout fires. */
   | { kind: 'timeout' }
+  /** Handles the request (state changes are committed), then never answers. */
+  | { kind: 'timeout-after-handling' }
 
 export type FaultRule = {
   id: string
@@ -31,11 +35,22 @@ export type Scenario = {
   /** Applies to GET /nfts (list) only when set: used by out-of-order. */
   listLatency?: LatencyProfile
   faults: Array<FaultRule>
+  /** How the simulated payment of a new order resolves. Default: confirmed. */
+  paymentOutcome?: PaymentOutcome
   prepare?: (state: MockState) => void
 }
 
 const DEFAULT_SEED = 20_261_014
 const realistic: LatencyProfile = { kind: 'range', minMs: 60, maxMs: 180 }
+
+/** Order-submission scenarios (ADR-0008): 2 Limited units of nft-006 at 3 ETH each. */
+const limitedCheckout = {
+  nftId: 'nft-006',
+  editionId: 'nft-006-limited',
+  unitPrice: '3',
+  available: 4,
+  quantity: 2,
+}
 
 /**
  * Deterministic, named scenarios. Select with `?scenario=<id>` (resets the
@@ -138,6 +153,53 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
     seed: DEFAULT_SEED,
     latency: realistic,
     faults: [{ id: 'offline', path: '*', effect: { kind: 'network-error' } }],
+  },
+  {
+    id: 'payment-confirmed',
+    label: 'Payment confirmed',
+    description:
+      'Signed-in collector reviewing a checkout of 2 Limited units of nft-006 at 3 ETH each; the payment is confirmed.',
+    seed: DEFAULT_SEED,
+    latency: realistic,
+    faults: [],
+    paymentOutcome: 'confirmed',
+    prepare: (state) => prepareCheckout(state, limitedCheckout),
+  },
+  {
+    id: 'payment-rejected',
+    label: 'Payment rejected',
+    description: 'Same checkout as payment-confirmed; the payment is rejected (availability kept).',
+    seed: DEFAULT_SEED,
+    latency: realistic,
+    faults: [],
+    paymentOutcome: 'rejected',
+    prepare: (state) => prepareCheckout(state, limitedCheckout),
+  },
+  {
+    id: 'order-timeout-after-create',
+    label: 'Order timeout after creation',
+    description:
+      'Checkout of the Unique edition of nft-006 (49.5 ETH, availability 1). The first order submission creates the order but never answers; a retry with the same Idempotency-Key gets that same order.',
+    seed: DEFAULT_SEED,
+    latency: realistic,
+    faults: [
+      {
+        id: 'order-timeout-after-create',
+        path: '/orders',
+        method: 'POST',
+        times: 1,
+        effect: { kind: 'timeout-after-handling' },
+      },
+    ],
+    paymentOutcome: 'confirmed',
+    prepare: (state) =>
+      prepareCheckout(state, {
+        nftId: 'nft-006',
+        editionId: 'nft-006-unique',
+        unitPrice: '49.5',
+        available: 1,
+        quantity: 1,
+      }),
   },
 ]
 
