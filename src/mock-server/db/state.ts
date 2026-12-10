@@ -41,7 +41,78 @@ export type UserRecord = {
 
 export type SessionRecord = { token: string; userId: string; expiresAt: string }
 
-export const MOCK_SCHEMA_VERSION = 1
+export type WalletRecord = {
+  id: string
+  userId: string
+  label: string
+  address: string
+  network: string
+  role: 'primary' | 'secondary'
+}
+
+export type QuoteLineRecord = {
+  lineId: string
+  nftId: string
+  editionId: string
+  quantity: number
+  unitPrice: string
+  lineTotal: string
+}
+
+export type QuoteRecord = {
+  id: string
+  version: number
+  userId: string
+  lines: Array<QuoteLineRecord>
+  subtotal: string
+  discount: string
+  networkFee: string
+  total: string
+  couponCode: string | null
+  expiresAt: string
+}
+
+export type CollectorDataRecord = { name: string; email: string }
+
+/** The checkout review prepared by a scenario (cart + quote + wallet + network + collector data). */
+export type CheckoutDraftRecord = {
+  userId: string
+  quoteId: string
+  walletId: string
+  network: string
+  collector: CollectorDataRecord
+}
+
+export type OrderLineRecord = {
+  nftId: string
+  editionId: string
+  quantity: number
+  unitPrice: string
+  lineTotal: string
+}
+
+export type OrderRecord = {
+  id: string
+  userId: string
+  idempotencyKey: string
+  status: 'pending' | 'confirmed' | 'rejected'
+  version: number
+  quoteId: string
+  lines: Array<OrderLineRecord>
+  subtotal: string
+  discount: string
+  networkFee: string
+  total: string
+  walletId: string
+  network: string
+  rejectionReason: string | null
+  createdAt: string
+}
+
+/** What one Idempotency-Key already produced, and the content it was sent with. */
+export type IdempotencyRecord = { orderId: string; fingerprint: string }
+
+export const MOCK_SCHEMA_VERSION = 2
 
 export type MockState = {
   schemaVersion: typeof MOCK_SCHEMA_VERSION
@@ -50,6 +121,16 @@ export type MockState = {
   nfts: Record<string, NftRecord>
   users: Record<string, UserRecord>
   sessions: Record<string, SessionRecord>
+  wallets: Record<string, WalletRecord>
+  quotes: Record<string, QuoteRecord>
+  /** Keyed by user id. */
+  checkoutDrafts: Record<string, CheckoutDraftRecord>
+  orders: Record<string, OrderRecord>
+  /** Keyed by `${userId}:${idempotencyKey}`. */
+  idempotency: Record<string, IdempotencyRecord>
+  /** Idempotency-Key of every POST /orders that reached the handler (null = header missing). */
+  orderRequestKeys: Array<string | null>
+  orderSeq: number
   /** How many times each scenario fault fired (persisted so refresh keeps determinism). */
   faultUses: Record<string, number>
   eventSeq: number

@@ -81,6 +81,28 @@ export function controlHandlers(runtime: MockRuntime) {
       return HttpResponse.json({ event })
     }),
 
+    /** Orders the simulation holds and which POST /orders reached it (E2E assertions). */
+    http.get(url('/orders'), () =>
+      HttpResponse.json(
+        db.read((state) => ({
+          received: state.orderRequestKeys.length,
+          receivedKeys: state.orderRequestKeys,
+          orders: Object.values(state.orders).map((order) => ({
+            id: order.id,
+            idempotencyKey: order.idempotencyKey,
+            status: order.status,
+            lines: order.lines.map(({ nftId, editionId, quantity }) => ({
+              nftId,
+              editionId,
+              quantity,
+            })),
+            subtotal: order.subtotal,
+            total: order.total,
+          })),
+        })),
+      ),
+    ),
+
     http.post(url('/realtime/drop'), () => HttpResponse.json({ dropped: hub.dropAll() })),
 
     http.post(url('/realtime/replay'), async ({ request }) => {

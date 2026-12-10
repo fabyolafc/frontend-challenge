@@ -11,6 +11,13 @@ export function buildInitialState(scenario: Scenario): MockState {
     nfts: generateNfts(scenario.seed),
     users: {},
     sessions: {},
+    wallets: {},
+    quotes: {},
+    checkoutDrafts: {},
+    orders: {},
+    idempotency: {},
+    orderRequestKeys: [],
+    orderSeq: 0,
     faultUses: {},
     eventSeq: 0,
   }
