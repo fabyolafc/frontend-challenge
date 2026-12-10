@@ -1,44 +1,142 @@
+# Baseado em aula15-verificadores/starter/ci-workflow/ci.yml.
+#
+# Ajustes em relação ao starter (a estrutura dos jobs e os nomes dos checks
+# são os mesmos):
+#   - este projeto usa pnpm (pnpm-lock.yaml), não npm: `npm ci` falharia sem
+#     package-lock.json. Por isso cada job instala o pnpm e usa
+#     `pnpm install --frozen-lockfile` / `pnpm <script>` / `pnpm audit`.
+#   - os jobs que o CI anterior do projeto já tinha (E2E com Playwright,
+#     Conventional Commits e varredura de segredos) foram mantidos, para não
+#     perder cobertura. Eles não fazem parte dos 5 sensores obrigatórios.
+
 name: CI
+
 on:
-  pull_request:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+
+# Permissão mínima. Um job só ganha mais que isso se pedir explicitamente.
+permissions:
+  contents: read
 
 jobs:
-  verify:
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install
-        run: pnpm install --frozen-lockfile
-      - name: Typecheck
-        run: pnpm typecheck
-      - name: Lint
-        run: pnpm lint
-      - name: Unit tests
-        run: pnpm test:unit
-      - name: Build
-        run: pnpm build
-      - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
-      - name: E2E tests
-        run: pnpm test:e2e
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+
+  typecheck:
+    name: Type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    # Só builda se passou lint e type check: não gasta minuto de runner
+    # buildando código que já sabemos que tem problema.
+    needs: [lint, typecheck]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    needs: [lint, typecheck]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+  dependency-audit:
+    name: 'Dependency check: vulnerabilidade conhecida (npm audit)'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      # --audit-level high: falha o job se existir vulnerabilidade "high" ou
+      # "critical". Exceções sem correção disponível estão em
+      # package.json > pnpm.auditConfig.ignoreGhsas e justificadas em
+      # docs/semana8/ENTREGAVEL.md.
+      - run: pnpm audit --audit-level high
+
+  # Só roda em Pull Request. Exige "Dependency graph" habilitado (gratuito em
+  # repositório público).
+  dependency-review:
+    name: 'Dependency check: revisão do PR (dependency-review-action)'
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+
+  # ---- Jobs herdados do CI anterior do projeto ----
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    needs: [build, test]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
 
   commits:
+    name: Conventional commits
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version: '22'
       - name: Conventional commit messages
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -52,9 +150,10 @@ jobs:
           exit $status
 
   secrets:
+    name: Secrets scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
