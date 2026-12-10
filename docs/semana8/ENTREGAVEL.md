@@ -54,4 +54,20 @@ O repositório `fabyolafc/frontend-challenge` é um **fork de um repositório p�
 ## 5. Evidências
 
 - Aba Actions: https://github.com/fabyolafc/frontend-challenge/actions
-- Prints: `docs/semana8/prints/` (execução verde e regra de proteção).
+- Primeira execução do CI (push no `main`, commit `a9e7d43`): **verde**, com os 8 jobs aplicáveis passando (Lint, Type check, Build, Test, Dependency check audit, E2E, Secrets scan; Conventional commits e dependency-review só rodam em PR): https://github.com/fabyolafc/frontend-challenge/actions/runs/48446546631
+- Ruleset `proteger-main` (Active, default branch, PR obrigatório e 5 status checks obrigatórios: Lint, Type check, Build, Test e Dependency check: vulnerabilidade conhecida (npm audit)):
+
+  ![Ruleset com os 5 status checks obrigatórios](prints/branch-protection-ruleset.png)
+
+### Prova de que a trava está ativa
+
+Tentativa de push direto no `main` depois de configurar o ruleset:
+
+```text
+$ git push origin HEAD:main
+remote: - 5 of 5 required status checks are expected.
+ ! [remote rejected] HEAD -> main (push declined due to repository rule violations)
+error: failed to push some refs to 'https://github.com/fabyolafc/frontend-challenge.git'
+```
+
+O GitHub recusou. A partir de agora, mudanças só entram no `main` por Pull Request, e com os 5 checks verdes. Este próprio documento entrou por PR.
