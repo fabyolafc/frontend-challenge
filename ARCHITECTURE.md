@@ -44,7 +44,7 @@ O cliente valida toda resposta na entrada (`apiRequest(schema, …)`), e o mock 
 | `staleTime`          | 30 s (o catálogo também é empurrado por eventos)                                                                                                                                                       |
 | `gcTime`             | 5 min                                                                                                                                                                                                  |
 | Retries de query     | Só erros com `retryable: true` (5xx, rede, timeout), no máximo 2, backoff exponencial (500 ms → 4 s). 4xx nunca                                                                                        |
-| Retries de mutation  | Nenhum automático. O pedido repete com a **mesma** `Idempotency-Key` (planejado)                                                                                                                       |
+| Retries de mutation  | Nenhum automático. O pedido repete com a **mesma** `Idempotency-Key`, só pelo "Try again" do colecionador ([ADR-0008](docs/adr/0008-envio-idempotente-do-pedido.md))                                   |
 | Respostas obsoletas  | `signal` do Query repassado ao axios (cancelamento), e key por parâmetros (uma resposta antiga nunca é exibida para filtros novos)                                                                     |
 | Paginação            | `placeholderData: keepPreviousData`: a página anterior fica visível (esmaecida, `aria-busy`) até a próxima chegar                                                                                      |
 | Router × Query       | `defaultPreloadStaleTime: 0`: o router sempre consulta o Query, que decide o cache. Loaders fazem `prefetchQuery` (home) ou `ensureQueryData` (detalhe, que precisa de 404)                            |
@@ -121,14 +121,14 @@ Linha de base do scaffold (Lighthouse 12.6.1, 3 runs, mediana): [`reports/lighth
 
 ## Status das fatias
 
-| Fatia                                                                       | Status                                                |
-| --------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Fundação (tooling, contratos, http, realtime, mock server, E2E, Lighthouse) | ✅                                                    |
-| Catálogo (busca, filtros, ordenação, paginação, destaques)                  | ✅ funcional, visual provisório                       |
-| Detalhe (galeria, edições)                                                  | 🟡 parcial (quantidade, favoritos e compra pendentes) |
-| Identidade (cadastro, login, logout, expiração)                             | ⏳                                                    |
-| Favoritos (otimista + rollback)                                             | ⏳                                                    |
-| Carrinho + cotação + cupom                                                  | ⏳                                                    |
-| Carteiras + perfil                                                          | ⏳                                                    |
-| Checkout + pedidos (idempotência, pendente/confirmado/recusado)             | ⏳                                                    |
-| Fidelidade ao Figma, regressão visual, ajustes de performance               | ⏳                                                    |
+| Fatia                                                                       | Status                                                                                                                                                                 |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fundação (tooling, contratos, http, realtime, mock server, E2E, Lighthouse) | ✅                                                                                                                                                                     |
+| Catálogo (busca, filtros, ordenação, paginação, destaques)                  | ✅ funcional, visual provisório                                                                                                                                        |
+| Detalhe (galeria, edições)                                                  | 🟡 parcial (quantidade, favoritos e compra pendentes)                                                                                                                  |
+| Identidade (cadastro, login, logout, expiração)                             | ⏳                                                                                                                                                                     |
+| Favoritos (otimista + rollback)                                             | ⏳                                                                                                                                                                     |
+| Carrinho + cotação + cupom                                                  | ⏳                                                                                                                                                                     |
+| Carteiras + perfil                                                          | ⏳                                                                                                                                                                     |
+| Checkout + pedidos (idempotência, pendente/confirmado/recusado)             | 🟡 parcial: revisão (rascunho lido da simulação) e envio idempotente do pedido (ADR-0008); consulta de estado, recibo, tempo real e recuperação após refresh pendentes |
+| Fidelidade ao Figma, regressão visual, ajustes de performance               | ⏳                                                                                                                                                                     |
