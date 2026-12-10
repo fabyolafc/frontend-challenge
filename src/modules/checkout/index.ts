@@ -5,6 +5,11 @@
  * submission, pending/confirmed/rejected recovery and the Receipt snapshot.
  * Reacts to `order.updated`.
  *
- * Scaffold status: interface reserved; implemented in the checkout slice.
+ * Status: checkout review (read-only draft from the API) and idempotent
+ * order submission (ADR-0008). The rest lands with the checkout slice.
  */
-export {}
+export { ORDER_SUBMISSION_TIMEOUT_MS } from './api'
+export { submissionErrorMessage, useOrderSubmission } from './order-submission/use-order-submission'
+export { checkoutKeys, checkoutQueries } from './queries'
+export type { CheckoutDraft } from '@/contracts/checkout'
+export type { Order, OrderStatus } from '@/contracts/orders'
